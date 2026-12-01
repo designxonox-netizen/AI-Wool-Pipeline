@@ -26,6 +26,15 @@ packs:
   style: marketplace_white_bg
   mode: modular_deterministic
 
+masters:
+  # Pasul 2b — Master Template (masca ghemului BiRefNet ONNX, local, DirectML -> CPU)
+  segmentation_model: general   # general | lite (PC slab) | matting
+  soft_alpha_model: matting     # pentru mask_mode: soft_alpha (mohair)
+  use_gpu: true                 # DirectML pe orice placă DX12; cade automat pe CPU
+  fill_ratio: 0.70              # ghemul ocupă 70% din latura canvas-ului (null = doar crop pătrat)
+  label_dilate_px: 1            # marginea hârtiei etichetei rămâne din Master
+  label_min_confidence: 0.3     # sub prag, --no-ui marchează unghiul „de verificat”
+
 yarn_profiles:
   # preferred_engine: local_oklab = recolorare locală $0 (src/recolor.py); gemini_image = Nano Banana Pro
   uni:

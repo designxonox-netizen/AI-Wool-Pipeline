@@ -99,6 +99,17 @@ class ModelsConfig(BaseModel):
     fal_sam2: str | None = None
 
 
+class MastersConfig(BaseModel):
+    """Extragerea Master Template-ului (Pasul 2b)."""
+
+    segmentation_model: Literal["general", "lite", "matting"] = "general"
+    soft_alpha_model: Literal["general", "lite", "matting"] = "matting"  # mohair
+    use_gpu: bool = True  # DirectML; cade automat pe CPU
+    fill_ratio: float | None = Field(default=0.70, gt=0.1, le=0.95)  # null = doar crop pătrat central
+    label_dilate_px: int = Field(default=1, ge=0, le=8)
+    label_min_confidence: float = Field(default=0.3, ge=0.0, le=1.0)
+
+
 class AngleSpec(BaseModel):
     """Specificația unui unghi individual din Master Template-ul unui articol."""
 
@@ -124,6 +135,7 @@ class PipelineConfig(BaseModel):
     canvas: CanvasConfig
     label: LabelConfig
     packs: PacksConfig
+    masters: MastersConfig = Field(default_factory=MastersConfig)
     yarn_profiles: dict[YarnType, YarnProfileConfig]
     qc: QCConfig
     models: ModelsConfig

@@ -6,7 +6,7 @@ import importlib
 import sys
 from pathlib import Path
 
-from rich.console import Console
+from src.console import make_console
 from rich.table import Table
 
 from src.config import PROJECT_ROOT, get_api_keys, load_pipeline_config
@@ -22,18 +22,18 @@ REQUIRED_PACKAGES: list[tuple[str, str]] = [
     ("google.genai", "google-genai"),
     ("httpx", "httpx"),
     ("watchdog", "watchdog"),
+    ("onnxruntime", "onnxruntime-directml"),
 ]
 
-# Opționale: lipsa lor nu e eroare (fal.ai e dezactivat; onnxruntime vine la Master Template).
+# Opționale: lipsa lor nu e eroare (fal.ai e dezactivat prin decizia din 2026-12-01).
 OPTIONAL_PACKAGES: list[tuple[str, str]] = [
-    ("onnxruntime", "onnxruntime"),
     ("fal_client", "fal-client"),
 ]
 
 
 def main() -> int:
     """Rulează diagnosticul complet și afișează raportul în terminal."""
-    console = Console()
+    console = make_console()
     has_errors = False
 
     table = Table(title="Diagnostic Mediu — Pipeline Generative", show_lines=False)
@@ -59,6 +59,26 @@ def main() -> int:
             table.add_row(f"Opțional: {package_label}", "[green]OK[/green]", str(getattr(mod, "__version__", "instalat")))
         except Exception:
             table.add_row(f"Opțional: {package_label}", "[yellow]Neinstalat[/yellow]", "nu e necesar acum")
+
+    try:
+        import onnxruntime as ort
+
+        providers = ort.get_available_providers()
+        if "DmlExecutionProvider" in providers:
+            table.add_row("ONNX Runtime: GPU", "[green]DirectML[/green]", ", ".join(providers))
+        else:
+            table.add_row("ONNX Runtime: GPU", "[yellow]Doar CPU[/yellow]", "BiRefNet merge și pe CPU (~11 s/unghi)")
+    except Exception:
+        pass
+
+    from src.segment import BIREFNET_MODELS, model_path
+
+    for name in BIREFNET_MODELS:
+        path = model_path(name)
+        if path.exists():
+            table.add_row(f"Model BiRefNet: {name}", "[green]OK[/green]", f"{path.stat().st_size >> 20} MB")
+        elif name == "general":
+            table.add_row(f"Model BiRefNet: {name}", "[yellow]Lipsă[/yellow]", "python -m src.segment --download general (se descarcă și automat)")
 
     try:
         cfg = load_pipeline_config()

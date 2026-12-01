@@ -15,7 +15,16 @@ Pipeline comercial automatizat pentru generarea de imagini e-commerce pentru fir
 python -m src.check_setup   # diagnostic mediu
 python -m pytest -q         # testele modulelor locale
 python -m src.demo          # demo pe un articol sintetic -> output/demo/
+
+# Master Template (o dată per articol; pozele în masters/<articol>/)
+python -m src.master init merino100 --nume "Lână Merino 100" --tip uni
+python -m src.master build merino100           # BiRefNet + detecție etichetă + mini-UI de corectare
+python -m src.master edit merino100 frontal    # corectare ulterioară (--masca lana pentru siluetă)
 ```
+
+Setup pe o mașină nouă: `uv venv --python 3.12 .venv` (sau `py -3.12 -m venv .venv`), apoi
+`.venv\Scripts\python -m pip install -r requirements.txt`, copiază `.env.example` în `.env`.
+Modelul BiRefNet (~930 MB) se descarcă automat la primul `build` în `models/`.
 
 ## Documentație și Context
 

@@ -26,13 +26,19 @@ def _crop(img: np.ndarray, rect: Rect) -> np.ndarray:
     return crop
 
 
-def gray_card_gains(img: np.ndarray, card_rect: Rect) -> np.ndarray:
+def gray_card_gains(img: np.ndarray, card_rect: Rect | np.ndarray) -> np.ndarray:
     """Câștigurile per canal (în liniar) care aduc cartonașul la gri neutru 18%.
 
     Corectează simultan balansul de alb ȘI expunerea, ca Master-ul și mostrele
-    să fie pe aceeași scară de luminozitate.
+    să fie pe aceeași scară de luminozitate. `card_rect` = dreptunghi (x, y, w, h)
+    sau mască booleană (ex. din `src.graycard.detect_gray_card`).
     """
-    card = srgb_to_linear(_crop(img, card_rect)).reshape(-1, 3)
+    if isinstance(card_rect, tuple):
+        card = srgb_to_linear(_crop(img, card_rect)).reshape(-1, 3)
+    else:
+        card = srgb_to_linear(img[np.asarray(card_rect, dtype=bool)]).reshape(-1, 3)
+        if len(card) == 0:
+            raise ValueError("Masca cartonașului gri este goală.")
     # Ignorăm reflexiile și colțurile: păstrăm 10–90 percentile din luminozitate.
     lum = card.mean(axis=1)
     lo, hi = np.percentile(lum, [10, 90])

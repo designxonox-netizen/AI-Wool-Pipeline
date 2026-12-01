@@ -54,6 +54,11 @@ masters/<articol>/
     lateral_graycard.jpg
 ```
 
+După ce pui pozele: `python -m src.master init <articol>` (creează `article.yaml`, verifică `has_label`),
+apoi `python -m src.master build <articol>`. Se deschide câte o fereastră pentru fiecare etichetă:
+verifică masca roșie, corectează cu pensula (stânga adaugă, dreapta scoate, `g` lipește pe contur), `Enter` salvează.
+Controlul final: `masters/<articol>/template/<unghi>/preview.jpg`.
+
 > Eticheta e aceeași pe toate culorile unui articol: o fotografiem o singură dată, pe Master,
 > și e copiată pixel cu pixel în toate pozele finale. Asigură-te că e curată, dreaptă și fără reflexii.
 

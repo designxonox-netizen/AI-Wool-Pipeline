@@ -7,7 +7,7 @@ Rezultat: output/demo/ (pozele finale + `planșa_demo.jpg` + raport QC în termi
 from __future__ import annotations
 
 import numpy as np
-from rich.console import Console
+from src.console import make_console
 from rich.table import Table
 
 from src.color import oklab_to_srgb, srgb_to_cielab
@@ -31,7 +31,7 @@ def main(size: int = 768) -> int:
     cfg = load_pipeline_config()
     profile = cfg.yarn_profiles["uni"]
     out_dir = PROJECT_ROOT / cfg.paths.output_dir / "demo"
-    console = Console()
+    console = make_console()
 
     angles = {
         "frontal": make_master(size, has_label=True),

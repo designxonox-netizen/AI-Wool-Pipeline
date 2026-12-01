@@ -13,3 +13,5 @@ input/*
 !input/.gitkeep
 masters/*
 !masters/.gitkeep
+
+models/

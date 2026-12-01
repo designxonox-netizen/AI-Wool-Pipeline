@@ -9,6 +9,12 @@ Acesta este proiectul **Pipeline Generative**, dedicat construirii unui sistem c
    - Sesiunea inițială de deep-research și proiectare are ID-ul `6c18f093-c512-4d1f-a03f-cc237d53883c`.
 3. **Constrângerea critică a produsului:** Consistența absolută la nivel de pixel pentru **zoom, dimensiunea ghemului, unghiuri și eticheta specifică fiecărui articol** (protejată prin mască blocată `Mask_Eticheta` + *Hard Composite Guard*), plus acuratețea colorimetrică (`CIELAB` / `OKLab`, $\Delta E_{00}$).
 
+4. **Alegerea modelului (Sonnet vs. Opus):** utilizatorul comută modelul manual cu `/model`. Agentul NU poate comuta singur, dar **îi semnalează explicit** (o linie, la începutul răspunsului) când merită schimbat:
+   - **Sonnet** (implicit, ~80%): orchestratorul `input/` → `output/`, denumirea SKU, exportul WebP/JPEG; clientul Gemini (apeluri, reîncercări, salvare) și auditorul QC; mini-UI; instalări și erori de mediu pe Windows, rulat teste; modificări mici de configurație și documentație; mutarea pe PC-ul de birou.
+   - **Opus**: analiza pozelor reale (negru prea gri, halou la mohair, margini de mască); algoritmii de culoare și măști (BiRefNet, eticheta, Gray Card, calibrarea melanj/lurex); erorile vizuale subtile, unde testele trec, dar poza nu arată bine; deciziile mari (e Gemini suficient pentru firele grele, structura pilotului); pilotul pe poze reale și reglajele de calitate.
+   - **Regula:** se începe cu Sonnet. Agentul recomandă trecerea pe Opus când o problemă nu se rezolvă din 1–2 încercări sau când e vorba de calitatea imaginii, apoi recomandă revenirea pe Sonnet după ce problema e rezolvată.
+   - Deja făcute pe Opus (2026-12-01): masca ghemului BiRefNet, detecția etichetei, Gray Card (Master), mini-UI. Următorul pas (orchestrator/export/SKU) → **Sonnet**.
+
 ## Starea Curentă și Pașii Următori
 
 ### Decizii de configurare confirmate (Pasul 0)
@@ -52,4 +58,13 @@ Acesta este proiectul **Pipeline Generative**, dedicat construirii unui sistem c
   - `src/imageio_utils.py` — citire/scriere sigure pe căi Windows cu diacritice;
   - `docs/GHID_FOTOGRAFIERE.md` — ghidul de fotografiere (Master + mostre).
   - Config: `preferred_engine` e acum `local_oklab` (uni, chenille) / `gemini_image` (restul); `fal-client` scos din `requirements.txt`.
-- **Pasul 2b (Următorul):** extragerea Master Template-ului: `Mask_Lana` cu BiRefNet ONNX pe CPU (`onnxruntime`), `Mask_Eticheta` prin detecție după culoare/contur + mini-UI de corectare, `article.yaml`, cadrul `_graycard` aplicat pe Master. Apoi: detecție automată Gray Card în mostre, orchestratorul `input/` → `output/` (denumire SKU, export WebP/JPEG), clientul Gemini (fără apeluri plătite fără confirmare).
+- **Pasul 2b (Finalizat, 2026-12-01, acasă pe RTX 4070):** Master Template-ul (`python -m src.master init|build|edit <articol>`), 36 de teste `pytest`:
+  - `src/segment.py` — BiRefNet ONNX (`general` implicit, `matting` pentru mohair, `lite` rezervă), din release-ul oficial ZhengPeng7/BiRefNet v1, descărcat în `models/` (gitignored; `python -m src.segment --download general`). DirectML → CPU automat. Rafinare la rezoluție completă cu guided filter; `clean_edge` / `soft_alpha`. Timp: ~7 s/unghi pe DirectML, ~11–30 s pe CPU;
+  - `src/graycard.py` — detecție automată Gray Card (zonă uniformă, dreptunghiulară, neutră, mai închisă decât fundalul); `swatch.gray_card_gains` acceptă acum și mască;
+  - `src/label_mask.py` — `Mask_Eticheta` după netezime + culoare (cromatică + albedo relativ la umbrire), Otsu, GrabCut, recuperarea textului de la margine; încredere 0..1;
+  - `src/mask_editor.py` — mini-UI OpenCV (pensulă stânga/dreapta, GrabCut cu constrângeri, undo, reset);
+  - `src/master.py` — balans de alb din `<unghi>_graycard`, încadrare deterministă (`masters.fill_ratio` = 0.70 din canvas 2048), măști, `Layer_Fundal_Umbra`, `preview.jpg` (măști + recolorare de probă), `template.json` (gains, crop, sha256 sursă, încredere, avertismente); `load_template()` pentru orchestrator;
+  - **Convenție:** `Mask_Lana` = silueta întreagă a ghemului (fir + etichetă); eticheta se exclude prin `Mask_Eticheta`;
+  - `src/console.py` — consola nu mai cade pe Windows la diacritice (cp1252).
+  - Pe PC-ul de acasă `.venv` se creează cu `uv venv --python 3.12 .venv` (interpretorii Python din registru erau dezinstalați).
+- **Pasul 3 (Următorul):** detecția Gray Card + extragerea culorii țintă din mostre (`input/<articol>/`), orchestratorul `input/` → `output/` (denumire SKU `<articol>-<cod_culoare>-<pack>`, export WebP/JPEG, `De_Verificat/`), clientul Gemini pentru fire grele (fără apeluri plătite fără confirmare). Validarea măștilor pe poze REALE (când există) — pragurile din `label_mask.py` au fost reglate doar pe Master-e sintetice.
