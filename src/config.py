@@ -76,7 +76,7 @@ class YarnProfileConfig(BaseModel):
     mask_mode: Literal["clean_edge", "soft_alpha"] = "clean_edge"
     oklab_calibration_strength: float = Field(ge=0.0, le=1.0)
     max_delta_e: float = Field(gt=0.0)
-    preferred_engine: Literal["fal_flux", "gemini_image"] = "fal_flux"
+    preferred_engine: Literal["local_oklab", "gemini_image", "fal_flux"] = "local_oklab"
 
 
 class QCConfig(BaseModel):
@@ -84,6 +84,7 @@ class QCConfig(BaseModel):
 
     max_retries: int = Field(default=3, ge=1)
     enable_ai_auditor: bool = True
+    max_palette_distance: float = Field(default=8.0, gt=0.0)
 
 
 class ModelsConfig(BaseModel):

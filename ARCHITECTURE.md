@@ -1,5 +1,10 @@
 # Arhitectura Pipeline-ului Comercial („Master-Lock + Auto-Swatch”)
 
+> **Actualizare 2026-12-01:** stack-ul ales este **doar Google Gemini + procesare locală pe CPU**
+> (fără fal.ai/FLUX, fără GPU). Firele `uni`/`chenille` se recolorează local în OKLab ($0), măștile se fac
+> local (BiRefNet ONNX), iar Gemini se folosește doar pentru fire grele și pentru auditorul QC.
+> Mențiunile de FLUX / fal.ai / IC-Light de mai jos sunt alternative istorice. Deciziile curente sunt în `AGENTS.md`.
+
 ## Principiul de Bază pentru Uz Comercial
 
 > **Nu lăsa niciodată AI-ul generativ să atingă întreaga imagine la fiecare culoare!**  

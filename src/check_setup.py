@@ -19,10 +19,15 @@ REQUIRED_PACKAGES: list[tuple[str, str]] = [
     ("skimage", "scikit-image"),
     ("yaml", "PyYAML"),
     ("pydantic", "pydantic"),
-    ("fal_client", "fal-client"),
     ("google.genai", "google-genai"),
     ("httpx", "httpx"),
     ("watchdog", "watchdog"),
+]
+
+# Opționale: lipsa lor nu e eroare (fal.ai e dezactivat; onnxruntime vine la Master Template).
+OPTIONAL_PACKAGES: list[tuple[str, str]] = [
+    ("onnxruntime", "onnxruntime"),
+    ("fal_client", "fal-client"),
 ]
 
 
@@ -47,6 +52,13 @@ def main() -> int:
         except Exception as exc:  # pragma: no cover - diagnostic runtime
             has_errors = True
             table.add_row(f"Pachet: {package_label}", "[red]EROARE[/red]", str(exc))
+
+    for import_name, package_label in OPTIONAL_PACKAGES:
+        try:
+            mod = importlib.import_module(import_name)
+            table.add_row(f"Opțional: {package_label}", "[green]OK[/green]", str(getattr(mod, "__version__", "instalat")))
+        except Exception:
+            table.add_row(f"Opțional: {package_label}", "[yellow]Neinstalat[/yellow]", "nu e necesar acum")
 
     try:
         cfg = load_pipeline_config()

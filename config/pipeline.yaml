@@ -27,44 +27,46 @@ packs:
   mode: modular_deterministic
 
 yarn_profiles:
+  # preferred_engine: local_oklab = recolorare locală $0 (src/recolor.py); gemini_image = Nano Banana Pro
   uni:
     mask_mode: clean_edge
     oklab_calibration_strength: 1.0
     max_delta_e: 2.0
-    preferred_engine: fal_flux
+    preferred_engine: local_oklab
   multicolor:
     mask_mode: clean_edge
     oklab_calibration_strength: 0.0
-    max_delta_e: 4.5
+    max_delta_e: 4.5  # informativ; QC folosește palette_distance
     preferred_engine: gemini_image
   degrade:
     mask_mode: clean_edge
     oklab_calibration_strength: 0.0
-    max_delta_e: 4.5
+    max_delta_e: 4.5  # informativ; QC folosește palette_distance
     preferred_engine: gemini_image
   melanj:
     mask_mode: clean_edge
     oklab_calibration_strength: 0.25
     max_delta_e: 4.5
-    preferred_engine: fal_flux
+    preferred_engine: gemini_image
   mohair:
     mask_mode: soft_alpha
     oklab_calibration_strength: 1.0
     max_delta_e: 2.0
-    preferred_engine: fal_flux
+    preferred_engine: gemini_image
   chenille:
     mask_mode: clean_edge
     oklab_calibration_strength: 1.0
     max_delta_e: 2.0
-    preferred_engine: fal_flux
+    preferred_engine: local_oklab
   lurex:
     mask_mode: clean_edge
     oklab_calibration_strength: 0.25
     max_delta_e: 4.5
-    preferred_engine: fal_flux
+    preferred_engine: gemini_image
 
 qc:
   max_retries: 3
+  max_palette_distance: 8.0  # multicolor / degrade (k-means CIELAB)
   enable_ai_auditor: true
 
 models:

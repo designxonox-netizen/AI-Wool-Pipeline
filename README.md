@@ -9,7 +9,17 @@ Pipeline comercial automatizat pentru generarea de imagini e-commerce pentru fir
 - `output/` — Imaginile finale comerciale (`WebP`/`JPEG`), calibrate colorimetric și validate automat prin Controlul Calității (QC).
 - `src/` — Modulele Python de automatizare (balans de alb cu Gray Card & extragere swatch, client AI de recolorare/transfer de textură, compozitor *Pixel-Lock* pentru etichetă, calibrare colorimetrică `CIELAB`/`OKLab`, asamblare modulară pentru pachete și motorul automat de QC).
 
+## Rulare rapidă
+
+```bash
+python -m src.check_setup   # diagnostic mediu
+python -m pytest -q         # testele modulelor locale
+python -m src.demo          # demo pe un articol sintetic -> output/demo/
+```
+
 ## Documentație și Context
+
+- Vezi [`docs/GHID_FOTOGRAFIERE.md`](docs/GHID_FOTOGRAFIERE.md) pentru cum se fotografiază Master-ele și mostrele.
 
 - Vezi [`ARCHITECTURE.md`](ARCHITECTURE.md) pentru arhitectura completă în 6 pași („Master-Lock + Auto-Swatch”), comparația de costuri și fluxul zilnic de lucru.
 - Vezi [`AGENTS.md`](AGENTS.md) pentru instrucțiunile de continuitate și cele 4 decizii de configurare înainte de implementarea modulelor din `src/`.

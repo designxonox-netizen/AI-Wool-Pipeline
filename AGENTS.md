@@ -36,4 +36,15 @@ Acesta este proiectul **Pipeline Generative**, dedicat construirii unui sistem c
 
 ### Progres implementare
 - **Pasul 1 (Finalizat):** Mediu virtual `.venv`, dependențe (`requirements.txt`), configurație (`config/pipeline.yaml`, `src/config.py`) și script de diagnostic (`python -m src.check_setup`). Cheile API există în `.env` pe PC-ul de birou; cheia Gemini a fost testată și funcționează.
-- **Pasul 2 (Următorul):** Ghid de fotografiere + modulele locale fără cost (recolorare `OKLab`, Hard Composite Guard pentru etichetă, asamblare pachete), testate pe imagini de test. Apoi extragerea Master Template-ului (`Layer_Fundal_Umbra`, `Mask_Lana`, `Mask_Eticheta`, cu suport pentru `has_label: false`) local, cu BiRefNet ONNX pe CPU.
+- **Pasul 2a (Finalizat, 2026-12-01):** modulele locale fără cost, testate pe Master-e sintetice (`pytest` — 18 teste; `python -m src.demo` → `output/demo/`):
+  - `src/color.py` — sRGB/liniar/OKLab/CIELAB, ΔE00, mediane ponderate;
+  - `src/recolor.py` — recolorare `uni`/`chenille`: umbrirea (luminanța liniară) din Master × albedoul din mostră, apoi calibrare OKLab (`oklab_calibration_strength`);
+  - `src/composite.py` — Hard Composite Guard: `I' = I + a·(F' − F)` (fundal bit-exact, decontaminarea marginilor mohair), etichetă bit-exactă cu feather doar spre exterior;
+  - `src/align.py` — aliniere ECC (pe hărți de muchii) a rezultatului AI pe Master;
+  - `src/packs.py` — pachete 1/2/3/5/10 deterministe (rânduri 1, 2, 2+1, 3+2, 4+3+2+1), umbră de contact + ocluzie; ghemele cu etichetă nu se oglindesc/rotesc și stau în față la mijloc;
+  - `src/qc.py` — fundal/etichetă bit-exacte + SSIM, ΔE00 pe mediană, distanța între palete (k-means + Hungarian) pentru multicolor/degrade;
+  - `src/swatch.py` — balans de alb + expunere pe Gray Card 18% (zonă dată ca dreptunghi) și culoarea țintă robustă;
+  - `src/imageio_utils.py` — citire/scriere sigure pe căi Windows cu diacritice;
+  - `docs/GHID_FOTOGRAFIERE.md` — ghidul de fotografiere (Master + mostre).
+  - Config: `preferred_engine` e acum `local_oklab` (uni, chenille) / `gemini_image` (restul); `fal-client` scos din `requirements.txt`.
+- **Pasul 2b (Următorul):** extragerea Master Template-ului: `Mask_Lana` cu BiRefNet ONNX pe CPU (`onnxruntime`), `Mask_Eticheta` prin detecție după culoare/contur + mini-UI de corectare, `article.yaml`, cadrul `_graycard` aplicat pe Master. Apoi: detecție automată Gray Card în mostre, orchestratorul `input/` → `output/` (denumire SKU, export WebP/JPEG), clientul Gemini (fără apeluri plătite fără confirmare).
