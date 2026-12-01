@@ -20,11 +20,12 @@ from src.color import luminance, srgb_to_linear, srgb_to_oklab
 
 @dataclass
 class GrayCardDetection:
-    mask: np.ndarray  # bool, la rezoluția imaginii
+    mask: np.ndarray  # bool, la rezoluția imaginii: miezul cartonașului (pentru măsurat)
     score: float
     rectangularity: float
     chroma: float
     area_frac: float
+    full_mask: np.ndarray | None = None  # bool: tot cartonașul (pentru a-l exclude din alte analize)
 
 
 def _local_rel_std(lum: np.ndarray, k: int) -> np.ndarray:
@@ -65,7 +66,7 @@ def detect_gray_card(img: np.ndarray, max_side: int = 800, min_area_frac: float 
         (_, _), (rw, rh), _ = cv2.minAreaRect(cnt)
         rect_area = max(rw * rh, 1.0)
         rectangularity = float(cv2.contourArea(cnt) / rect_area)
-        if rectangularity < 0.75:
+        if rectangularity < 0.85:  # un disc/elipsă (ghem neted) are π/4 ≈ 0.79
             continue
         sel = comp.astype(bool)
         mean_lum = float(np.median(lum[sel]))
@@ -87,6 +88,8 @@ def detect_gray_card(img: np.ndarray, max_side: int = 800, min_area_frac: float 
     core = cv2.erode(comp, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (side, side)))
     if core.sum() < 50:
         core = comp
-    full = cv2.resize(core, (w, h), interpolation=cv2.INTER_NEAREST).astype(bool)
-    best.mask = full
+    best.mask = cv2.resize(core, (w, h), interpolation=cv2.INTER_NEAREST).astype(bool)
+    # Harta de uniformitate se oprește la ~k/2 de margini: dilatăm la loc ca să acoperim tot cartonașul.
+    grown = cv2.dilate(comp, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * k + 1, 2 * k + 1)))
+    best.full_mask = cv2.resize(grown, (w, h), interpolation=cv2.INTER_NEAREST).astype(bool)
     return best

@@ -74,6 +74,30 @@ def calibrate_oklab(
     return oklab_to_srgb(lab).astype(np.float32)
 
 
+def restore_detail(
+    result: np.ndarray, reference: np.ndarray, weights: np.ndarray, strength: float, sigma: float
+) -> np.ndarray:
+    """Readuce textura fină a Master-ului în spațiul perceptual (OKLab L).
+
+    Modelul albedo × umbrire păstrează contrastul fin doar proporțional: pe o culoare închisă
+    firele aproape dispar, deși pe ghemul real se văd (luciul fibrei nu se închide la culoare
+    odată cu vopseaua). Adăugăm diferența dintre detaliul perceptual al Master-ului și cel
+    al rezultatului: `strength` 0 = fizica pură, 1 = aceeași textură vizibilă ca pe Master.
+    """
+    if strength <= 0:
+        return result
+    import cv2
+
+    lab_r = srgb_to_oklab(result)
+    l_ref = srgb_to_oklab(reference)[..., 0].astype(np.float32)
+    l_res = lab_r[..., 0].astype(np.float32)
+    hp_ref = l_ref - cv2.GaussianBlur(l_ref, (0, 0), sigma)
+    hp_res = l_res - cv2.GaussianBlur(l_res, (0, 0), sigma)
+    w = np.clip(weights, 0.0, 1.0)
+    lab_r[..., 0] = l_res + strength * w * (hp_ref - hp_res)
+    return np.clip(oklab_to_srgb(lab_r), 0.0, 1.0).astype(np.float32)
+
+
 def recolor_local(
     master: np.ndarray,
     wool_alpha: np.ndarray,
@@ -81,6 +105,7 @@ def recolor_local(
     target_oklab: np.ndarray,
     calibration_strength: float = 1.0,
     feather_px: float = 1.5,
+    detail_strength: float = 0.0,
 ) -> np.ndarray:
     """Pipeline complet pentru un unghi: decontaminare -> transfer -> calibrare -> Guard.
 
@@ -91,6 +116,10 @@ def recolor_local(
     weights = stats_weights(wool_alpha, label_mask)
 
     new_fg = shading_transfer(fg, weights, target_oklab)
+    if detail_strength > 0:
+        diameter = float(np.sqrt((wool_alpha > 0.5).sum() * 4 / np.pi))
+        detail_w = np.clip(wool_alpha * 2.0 - 1.0, 0.0, 1.0)  # nu pe marginile moi
+        new_fg = restore_detail(new_fg, fg, detail_w, detail_strength, max(2.0, diameter * 0.01))
     new_fg = calibrate_oklab(new_fg, weights, target_oklab, calibration_strength)
 
     return hard_composite(

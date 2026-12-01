@@ -67,4 +67,26 @@ Acesta este proiectul **Pipeline Generative**, dedicat construirii unui sistem c
   - **Convenție:** `Mask_Lana` = silueta întreagă a ghemului (fir + etichetă); eticheta se exclude prin `Mask_Eticheta`;
   - `src/console.py` — consola nu mai cade pe Windows la diacritice (cp1252).
   - Pe PC-ul de acasă `.venv` se creează cu `uv venv --python 3.12 .venv` (interpretorii Python din registru erau dezinstalați).
-- **Pasul 3 (Următorul):** detecția Gray Card + extragerea culorii țintă din mostre (`input/<articol>/`), orchestratorul `input/` → `output/` (denumire SKU `<articol>-<cod_culoare>-<pack>`, export WebP/JPEG, `De_Verificat/`), clientul Gemini pentru fire grele (fără apeluri plătite fără confirmare). Validarea măștilor pe poze REALE (când există) — pragurile din `label_mask.py` au fost reglate doar pe Master-e sintetice.
+- **Pasul 3 (partea locală finalizată, 2026-12-01):** `python -m src.pipeline run [articol] [--cod ...] [--force] [--cpu]`, 46 de teste `pytest`:
+  - `src/swatch.py::analyze_swatch` — Gray Card automat → balans de alb → ghemul izolat cu BiRefNet (cartonașul e ascuns înainte) → culoarea țintă; avertismente (fără cartonaș, zone arse, ghem mic, corecție mare);
+  - `src/pipeline.py` — `input/<articol>/<cod>_<nume>.jpg` → `output/<articol>/<cod>/<articol>-<cod>-1buc-<unghi>` și `-<n>buc` (WebP + JPEG) + `raport.json`; ce pică la QC sau e nesigur → `output/De_Verificat/`; mostrele neschimbate sunt sărite; coduri duplicate refuzate; unghi cu etichetă dar fără mască blochează articolul;
+  - `article.yaml` acceptă `color_types: {"117": multicolor}`; firele cu motor `gemini_image` sunt doar semnalate (`NECESITĂ GEMINI`), fără apeluri API;
+  - detecția Gray Card cere `rectangularity ≥ 0.85` (un ghem neted era luat drept cartonaș);
+  - ~40 s / culoare pe PC-ul de acasă (recolorare ~6 s/unghi la 2048 px, pe CPU) — optimizabil.
+- **Următorul:** (1) analiza pozelor reale ale utilizatorului din `exemple/tinta/` și `exemple/brute/` (gitignored) → **Opus**; (2) clientul Gemini + auditorul QC (fără apeluri plătite fără confirmare); (3) opțional: mod `watch` pe `input/`.
+- **De decis:** fundalul pozelor de 1 buc vine din Master (off-white la pozele reale), iar pachetele au alb pur `255` — probabil trebuie albit fundalul Master la `build` (păstrând umbra).
+- **Prima probă pe poze reale (2026-12-01, Soft Kid-Silk, 75% mohair; `exemple/`, web 1400 px, fără Gray Card):**
+  - `Mask_Lana` (BiRefNet `matting`) — foarte bună, inclusiv puful;
+  - `detect_label` — **GREȘIT** (a ales firul din dreapta, încredere 0.329, peste pragul 0.3): de refăcut pentru etichete reale gri cu text → Opus;
+  - recolorarea locală OKLab pe mohair, cu mască de etichetă desenată aproximativ — foarte promițătoare (negrul pierde textură); de validat față de o poză reală a aceleiași culori înainte de a scoate mohair-ul de pe Gemini;
+  - ținte: pachet 5 = 3+2 (coincide), **pachet 10 = 5+3+2** (codul are 4+3+2+1), poza de 10 e 3:2; ghemele din pachete sunt văzute alt unghi decât frontalul de 1 buc → de ales: unghi Master dedicat pachetelor SAU recolorarea directă a pozelor de pachet (mai multe etichete în mască);
+  - cheia Gemini NU e în `.env` pe PC-ul de acasă; utilizatorul așteaptă să i se spună când s-o adauge.
+- **Sesiunea 2026-12-01 (seara, Opus) — date reale și validare:**
+  - `exemple/site/<articol>/` — 428 de poze ale celor 11 linii Luca-S, luate prin conectorul Shopify (magazinul `luca-s.md`, doar citire) de pe CDN; `lucasyarns.com` blochează boții (403), NU se ocolește. Amazon: utilizatorul pune pozele manual în `exemple/amazon/`.
+  - Pe site, fiecare culoare are **macro al firului** (toate culorile, același studio) + des **ghem 3/4 cu etichetă pe alb** → macro-urile pot fi mostrele de culoare (fără Gray Card), iar perechile macro+ghem real dau **validare obiectivă**.
+  - `detect_label` refăcut: fără presupunerea „firul e majoritar” (pe Kid-Silk eticheta > 50%); candidați k-means + Otsu (ambele clase), GrabCut, apoi scor = dreptunghiularitate² × √arie × separare de culoare × **margine bruscă** (hârtie vs umbrire). Kid-Silk real: IoU 0.94, conf 1.0; sintetic: IoU 1.0; fără etichetă: conf 0.
+  - `finalize_label_mask(..., image)` decojește marginea care seamănă cu firul; `label.feather_px: 0` (1.5 lăsa dungă de culoarea veche).
+  - **Validare Premium Merino** (Master = ghem crem real 003; ținte = macro 012/028/024): ΔE00 generat-vs-ghem-real 2.6–5.9 ≈ ΔE00 macro-vs-ghem-real → recolorarea e fidelă macro-ului; eroarea vine din expunerea diferită macro/ghem → **de făcut: calibrare macro→ghem învățată din perechi, per articol**.
+  - Culorile închise pierdeau textura → `recolor.restore_detail` + `detail_strength: 1.0` la uni/chenille (validat vizual vs ghem real). Rămâne: puf/variație de nuanță la nivel de fibră.
+  - De făcut: albirea + neutralizarea fundalului Master (reflexia culorii vechi în umbra de pe podea), pachet 10 = 5+3+2, alegerea A/B pentru pachete.
+

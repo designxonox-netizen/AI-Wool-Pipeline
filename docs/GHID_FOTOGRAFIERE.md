@@ -70,6 +70,10 @@ Controlul final: `masters/<articol>/template/<unghi>/preview.jpg`.
 4. Fără etichetă în zona folosită pentru culoare (o întoarcem sau o acoperim).
 5. Salvează ca `input/<articol>/<cod_culoare>_<nume>.jpg` (ex. `input/merino100/042_verde_smarald.jpg`).
 
+Apoi: `python -m src.pipeline run <articol>`. Rezultatele sigure ajung în `output/<articol>/<cod>/`,
+cele de verificat în `output/De_Verificat/` (motivul e în `raport.json`). Codul = partea dinaintea primului `_`.
+Pozele HEIC (iPhone) trebuie exportate ca JPEG.
+
 **Fire speciale:**
 
 - **Multicolor / degrade:** prinde în cadru **toate culorile, în proporțiile reale** (o tură completă a ghemului). Paleta se compară automat cu rezultatul.

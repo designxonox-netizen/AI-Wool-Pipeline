@@ -18,7 +18,7 @@ canvas:
 label:
   identical_per_article: true
   allow_unlabeled_angles: true
-  feather_px: 1.5
+  feather_px: 0.0   # 1.5 lăsa o dungă de culoarea veche pe marginea etichetei (proba Kid-Silk)
   ssim_min: 0.995
 
 packs:
@@ -42,6 +42,7 @@ yarn_profiles:
     oklab_calibration_strength: 1.0
     max_delta_e: 2.0
     preferred_engine: local_oklab
+    detail_strength: 1.0   # validat pe Premium Merino: fără asta, culorile închise pierd textura
   multicolor:
     mask_mode: clean_edge
     oklab_calibration_strength: 0.0
@@ -67,6 +68,7 @@ yarn_profiles:
     oklab_calibration_strength: 1.0
     max_delta_e: 2.0
     preferred_engine: local_oklab
+    detail_strength: 1.0   # validat pe Premium Merino: fără asta, culorile închise pierd textura
   lurex:
     mask_mode: clean_edge
     oklab_calibration_strength: 0.25

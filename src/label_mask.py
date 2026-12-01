@@ -47,8 +47,15 @@ def label_score_map(img: np.ndarray, fg: np.ndarray, diameter: float) -> np.ndar
     return (0.65 * smooth + 0.35 * differ).astype(np.float32)
 
 
-def _label_features(img: np.ndarray, fg: np.ndarray, diameter: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """(netezime 0..1, diferență de culoare 0..1, diferența brută per pixel, neagregată)."""
+def _label_features(
+    img: np.ndarray, fg: np.ndarray, diameter: float, ref_mask: np.ndarray | None = None
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """(netezime 0..1, diferență de culoare 0..1, diferența brută per pixel, neagregată).
+
+    `ref_mask` = pixelii siguri de fir (referința de culoare). Implicit: toată silueta —
+    corect doar când firul e majoritar; când eticheta e mare, se dă explicit.
+    """
+    ref_sel = fg if ref_mask is None or not np.any(ref_mask) else ref_mask
     lab = srgb_to_oklab(img.astype(np.float64)).astype(np.float32)
     L = lab[..., 0]
     k = max(3, int(round(diameter * 0.025)) | 1)
@@ -63,12 +70,12 @@ def _label_features(img: np.ndarray, fg: np.ndarray, diameter: float) -> tuple[n
 
     # Diferența de culoare: cromatică (a, b) + „albedo” = L raportat la umbrirea mare a ghemului
     # (hârtia e de obicei mai deschisă sau mai închisă decât firul, la aceeași lumină).
-    ref = np.median(lab[fg], axis=0)
+    ref = np.median(lab[ref_sel], axis=0)
     fgf = fg.astype(np.float32)
     sigma = max(2.0, diameter * 0.15)
     shading = cv2.GaussianBlur(L * fgf, (0, 0), sigma) / np.maximum(cv2.GaussianBlur(fgf, (0, 0), sigma), 1e-3)
     albedo = np.log(np.maximum(L, 0.02) / np.maximum(shading, 0.02))
-    albedo_d = np.abs(albedo - np.median(albedo[fg]))
+    albedo_d = np.abs(albedo - np.median(albedo[ref_sel]))
     chroma_d = np.hypot(lab[..., 1] - ref[1], lab[..., 2] - ref[2])
     raw = chroma_d * 4.0 + albedo_d
     dist = cv2.blur(np.minimum(raw, 0.5), (k, k))  # textul nu domină
@@ -120,10 +127,10 @@ def _recover_bays(label: np.ndarray, fg: np.ndarray, img: np.ndarray, diameter: 
     n, comps, stats, _ = cv2.connectedComponentsWithStats(bays, connectivity=8)
     if n <= 1:
         return label
-    _, _, raw = _label_features(img, fg, diameter)
     wool = fg & ~label & ~hull.astype(bool)
     if not np.any(wool):
         return label
+    _, _, raw = _label_features(img, fg, diameter, ref_mask=wool)
     wool_hi = float(np.percentile(raw[wool], 90))
     out = label.copy()
     for i in range(1, n):
@@ -132,6 +139,79 @@ def _recover_bays(label: np.ndarray, fg: np.ndarray, img: np.ndarray, diameter: 
         if np.mean(raw[comp] > wool_hi) > 0.25:
             out |= comp
     return _fill_holes(out) & fg
+
+
+def _color_features(img: np.ndarray, fg: np.ndarray, diameter: float, sigma: float | None = None) -> np.ndarray:
+    """Per pixel: (a, b, albedo) în OKLab, netezite — fără presupuneri despre referință."""
+    lab = srgb_to_oklab(img.astype(np.float64)).astype(np.float32)
+    sigma = sigma if sigma is not None else max(1.0, diameter * 0.01)
+    fgf = fg.astype(np.float32)
+    big = max(2.0, diameter * 0.15)
+    shading = cv2.GaussianBlur(lab[..., 0] * fgf, (0, 0), big) / np.maximum(cv2.GaussianBlur(fgf, (0, 0), big), 1e-3)
+    albedo = np.log(np.maximum(lab[..., 0], 0.02) / np.maximum(shading, 0.02))
+    f = np.dstack([lab[..., 1] * 4.0, lab[..., 2] * 4.0, albedo])
+    return cv2.GaussianBlur(f, (0, 0), sigma)
+
+
+def _kmeans_split(feats: np.ndarray, sel: np.ndarray, max_samples: int = 30000) -> tuple[np.ndarray, np.ndarray]:
+    pts = feats[sel].astype(np.float32)
+    rng = np.random.default_rng(0)
+    sample = pts[rng.choice(len(pts), min(len(pts), max_samples), replace=False)]
+    cv2.setRNGSeed(0)
+    criteria = (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_MAX_ITER, 30, 1e-4)
+    _, _, centers = cv2.kmeans(sample, 2, None, criteria, 3, cv2.KMEANS_PP_CENTERS)
+    d = np.linalg.norm(feats[..., None, :] - centers[None, None], axis=-1)
+    lab0 = (d[..., 0] <= d[..., 1]) & sel
+    return lab0, sel & ~lab0
+
+
+def _rectangularity(comp: np.ndarray) -> float:
+    contours, _ = cv2.findContours(comp.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    if not contours:
+        return 0.0
+    cnt = max(contours, key=cv2.contourArea)
+    (_, _), (rw, rh), _ = cv2.minAreaRect(cnt)
+    return float(cv2.contourArea(cnt) / max(rw * rh, 1.0))
+
+
+def _separation(feats: np.ndarray, a: np.ndarray, b: np.ndarray) -> float:
+    """Distanța dintre medianele a două zone, în unități de împrăștiere (simetric)."""
+    if not np.any(a) or not np.any(b):
+        return 0.0
+    fa, fb = feats[a], feats[b]
+    ma, mb = np.median(fa, axis=0), np.median(fb, axis=0)
+    spread = np.median(np.abs(fa - ma), axis=0) + np.median(np.abs(fb - mb), axis=0) + 1e-3
+    return float(np.linalg.norm((ma - mb) / spread))
+
+
+def _edge_sharpness(feats: np.ndarray, comp: np.ndarray, inner: np.ndarray, r: int) -> float:
+    """Cât de bruscă e granița: hârtia are treaptă, umbrirea are tranziție lină.
+
+    Compară diferența dintre benzile imediat de o parte și de alta a graniței (0..r)
+    cu diferența dintre benzile mai depărtate (2r..4r). Treaptă ≈ 1, gradient ≈ 0.3.
+    """
+    u = comp.astype(np.uint8)
+    d_in = cv2.distanceTransform(u, cv2.DIST_L2, 5)
+    d_out = cv2.distanceTransform(1 - u, cv2.DIST_L2, 5)
+
+    def diff(lo: float, hi: float) -> float:
+        a = comp & inner & (d_in > lo) & (d_in <= hi)
+        b = ~comp & inner & (d_out > lo) & (d_out <= hi)
+        if a.sum() < 20 or b.sum() < 20:
+            return 0.0
+        return float(np.linalg.norm(np.median(feats[a], axis=0) - np.median(feats[b], axis=0)))
+
+    near, far = diff(0, r), diff(2 * r, 4 * r)
+    return float(np.clip(near / max(far, 1e-3), 0.0, 1.5)) if far > 1e-3 else 0.0
+
+
+def _refine_candidate(small: np.ndarray, comp: np.ndarray, fg: np.ndarray, diameter: float) -> np.ndarray:
+    refined = _grabcut_refine(small, comp, fg, diameter)
+    refined = _fill_holes(_largest(refined)) & fg
+    if refined.sum() < 0.5 * comp.sum():  # GrabCut a „mâncat” eticheta: păstrăm candidatul
+        return comp
+    # Textul de lângă marginea etichetei poate ieși ca „golf” deschis spre fir.
+    return _recover_bays(refined, fg, small, diameter)
 
 
 def detect_label(img: np.ndarray, wool_alpha: np.ndarray, max_side: int = 1024) -> LabelDetection | None:
@@ -145,68 +225,110 @@ def detect_label(img: np.ndarray, wool_alpha: np.ndarray, max_side: int = 1024) 
         return None
     diameter = float(np.sqrt(fg.sum() * 4 / np.pi))
 
-    score = label_score_map(small, fg, diameter)
     rim = max(3, int(round(diameter * 0.03)) | 1)
     inner = cv2.erode(fg.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (rim, rim))).astype(bool)
+    if inner.sum() < 100:
+        return None
+    feats = _color_features(small, fg, diameter)
+    sharp_feats = _color_features(small, fg, diameter, sigma=1.0)
+    edge_r = max(2, int(round(diameter * 0.01)))
+    score = label_score_map(small, fg, diameter)
+
+    # Nu presupunem care parte e firul (pe unele articole eticheta acoperă > 50% din ghem).
+    # Candidați: cele două grupuri de culoare (k-means) + ambele clase ale scorului de textură.
+    candidates = list(_kmeans_split(feats, inner))
     thr = _otsu(score[inner])
-    cand = (score > thr) & inner
+    candidates += [(score > thr) & inner, (score <= thr) & inner]
 
     k = max(3, int(round(diameter * 0.04)) | 1)
     ker = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k))
-    cand = cv2.morphologyEx(cand.astype(np.uint8), cv2.MORPH_OPEN, ker)
-    cand = cv2.morphologyEx(cand, cv2.MORPH_CLOSE, ker)
-
     fg_area = fg.sum()
-    n, labels, stats, _ = cv2.connectedComponentsWithStats(cand, connectivity=8)
-    best, best_val, best_rect = None, -1.0, 0.0
-    for i in range(1, n):
-        area = stats[i, cv2.CC_STAT_AREA]
-        frac = area / fg_area
-        if frac < 0.02 or frac > 0.75:
-            continue
-        comp = _fill_holes(labels == i)
-        contours, _ = cv2.findContours(comp.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-        cnt = max(contours, key=cv2.contourArea)
-        (_, _), (rw, rh), _ = cv2.minAreaRect(cnt)
-        rect = float(cv2.contourArea(cnt) / max(rw * rh, 1.0))
-        contrast = float(score[comp].mean() - score[inner & ~comp].mean()) if np.any(inner & ~comp) else 0.0
-        val = rect * np.sqrt(frac) * max(contrast, 0.0)
-        if val > best_val:
-            best, best_val, best_rect = comp, val, rect
-    if best is None:
+    pre: list[tuple[float, np.ndarray]] = []
+    for cand in candidates:
+        cand = cv2.morphologyEx(cand.astype(np.uint8), cv2.MORPH_OPEN, ker)
+        cand = cv2.morphologyEx(cand, cv2.MORPH_CLOSE, ker)
+        n, labels, stats, _ = cv2.connectedComponentsWithStats(cand, connectivity=8)
+        for i in range(1, n):
+            frac = stats[i, cv2.CC_STAT_AREA] / fg_area
+            if frac < 0.02 or frac > 0.75:
+                continue
+            comp = _fill_holes(labels == i) & fg
+            pre.append((_rectangularity(comp) ** 2 * np.sqrt(frac) * _separation(feats, comp, inner & ~comp), comp))
+    if not pre:
         return None
 
-    refined = _grabcut_refine(small, best, fg, diameter)
-    refined = _fill_holes(_largest(refined)) & fg
-    if refined.sum() < 0.5 * best.sum():  # GrabCut a „mâncat” eticheta: păstrăm candidatul
-        refined = best
-    else:
-        # Textul de lângă marginea etichetei poate ieși ca „golf” deschis spre fir (GrabCut îl
-        # vede ca fundal). Îl recuperăm din candidat, dar numai în anvelopa convexă a etichetei.
-        refined = _recover_bays(refined, fg, small, diameter)
-
-    frac = float(refined.sum() / fg_area)
-    # Încrederea pe masca finală: formă compactă (dreptunghi, chiar curbat) + separare clară
-    # de fir (mediane, ca textul de pe etichetă să nu tragă în jos).
-    contours, _ = cv2.findContours(refined.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-    cnt = max(contours, key=cv2.contourArea)
-    (_, _), (rw, rh), _ = cv2.minAreaRect(cnt)
-    rect_final = float(cv2.contourArea(cnt) / max(rw * rh, 1.0))
-    rest = inner & ~refined
-    contrast = float(np.median(score[refined]) - np.median(score[rest])) if np.any(rest) else 0.0
-    confidence = float(np.clip((rect_final - 0.5) / 0.4, 0, 1) * np.clip(contrast / 0.3, 0, 1))
-    best_rect = rect_final
+    # Marginea se judecă abia după GrabCut, care lipește conturul pe treapta reală din poză.
+    best = None
+    for _, comp in sorted(pre, key=lambda t: -t[0])[:4]:
+        refined = _refine_candidate(small, comp, fg, diameter)
+        if not refined.any():
+            continue
+        frac = float(refined.sum() / fg_area)
+        rect = _rectangularity(refined)
+        sep = _separation(feats, refined, inner & ~refined)
+        sharp = _edge_sharpness(sharp_feats, refined, inner, edge_r)
+        val = rect**2 * np.sqrt(frac) * sep * sharp
+        if best is None or val > best[0]:
+            best = (val, refined, rect, sep, sharp, frac)
+    if best is None:
+        return None
+    _, refined, best_rect, sep, sharp, frac = best
+    # Bandă compactă + culoare diferită de fir + margine bruscă (hârtie, nu umbră).
+    confidence = float(
+        np.clip((best_rect - 0.6) / 0.3, 0, 1) * np.clip(sep / 4.0, 0, 1) * np.clip((sharp - 0.45) / 0.35, 0, 1)
+    )
 
     full = cv2.resize(refined.astype(np.float32), (w, h), interpolation=cv2.INTER_LINEAR) > 0.5
     full &= wool_alpha > 0.5
     return LabelDetection(mask=full.astype(np.float32), confidence=confidence, rectangularity=best_rect, area_frac=frac)
 
 
-def finalize_label_mask(label: np.ndarray, wool_alpha: np.ndarray, dilate_px: int = 1) -> np.ndarray:
-    """Masca finală binară: fără găuri, ușor dilatată (marginea hârtiei rămâne din Master)."""
+def finalize_label_mask(
+    label: np.ndarray, wool_alpha: np.ndarray, dilate_px: int = 1, image: np.ndarray | None = None
+) -> np.ndarray:
+    """Masca finală binară: fără găuri, ușor dilatată (marginea hârtiei rămâne din Master).
+
+    Cu `image`: pixelii de pe marginea măștii care seamănă mai mult cu firul decât cu
+    eticheta sunt scoși, ca să fie recolorați (altfel rămâne o dungă de culoarea veche).
+    """
     binary = _fill_holes(label > 0.5)
     if dilate_px > 0:
         k = 2 * dilate_px + 1
         binary = cv2.dilate(binary.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k))) > 0
     binary &= wool_alpha > 0.01
+    if image is not None and binary.any():
+        binary = _trim_yarn_fringe(binary, wool_alpha, image)
     return binary.astype(np.float32)
+
+
+def _trim_yarn_fringe(binary: np.ndarray, wool_alpha: np.ndarray, image: np.ndarray, max_layers: int = 12) -> np.ndarray:
+    """Decojește iterativ marginea: scoate pixelii care seamănă mai mult cu firul decât cu hârtia.
+
+    Distanța pune accent pe cromatică (a, b): textul alb/negru de pe o etichetă gri are aceeași
+    cromatică ca hârtia, deci nu e confundat cu un fir colorat.
+    """
+    diameter = float(np.sqrt((wool_alpha > 0.5).sum() * 4 / np.pi))
+    r = max(2, int(round(diameter * 0.006)))
+    ker = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))
+    u = binary.astype(np.uint8)
+    core = cv2.erode(u, ker, iterations=4).astype(bool)
+    outside = (cv2.dilate(u, ker, iterations=4).astype(bool) & ~binary) & (wool_alpha > 0.9)
+    if core.sum() < 100 or outside.sum() < 100:
+        return binary
+    lab = srgb_to_oklab(image.astype(np.float64))
+    lab[..., 0] *= 0.3
+    paper, yarn = np.median(lab[core], axis=0), np.median(lab[outside], axis=0)
+    if np.linalg.norm(paper - yarn) < 0.05:  # etichetă și fir prea asemănătoare: nu riscăm
+        return binary
+    d_yarn = np.linalg.norm(lab - yarn, axis=-1)
+    d_paper = np.linalg.norm(lab - paper, axis=-1)
+    yarn_like = cv2.GaussianBlur((d_yarn < d_paper).astype(np.float32), (0, 0), 1.0) > 0.5
+
+    out = binary.copy()
+    for _ in range(max_layers):
+        ring = out & ~cv2.erode(out.astype(np.uint8), ker).astype(bool)
+        drop = ring & yarn_like
+        if drop.sum() < 3:
+            break
+        out &= ~drop
+    return _fill_holes(_largest(out)) & binary

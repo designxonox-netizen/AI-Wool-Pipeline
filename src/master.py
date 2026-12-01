@@ -212,11 +212,12 @@ def build_angle(
             if edited is not None:
                 final = edited
                 meta["label_edited"] = bool(np.any(edited != auto))
+                meta["label_verified"] = True
         if not final.any():
             meta["warnings"].append("Unghi cu has_label: true, dar masca etichetei e goală.")
         elif editor is None and meta["label_auto_confidence"] < cfg.masters.label_min_confidence:
             meta["warnings"].append(f"Încredere mică la detecția etichetei ({meta['label_auto_confidence']:.2f}): verifică cu `edit`.")
-        label = finalize_label_mask(final.astype(np.float32), alpha, cfg.masters.label_dilate_px) if final.any() else None
+        label = finalize_label_mask(final.astype(np.float32), alpha, cfg.masters.label_dilate_px, image) if final.any() else None
 
     meta["needs_review"] = bool(meta["warnings"])
     background = estimate_background(image, alpha)
@@ -376,9 +377,10 @@ def cmd_edit(args: argparse.Namespace, cfg: PipelineConfig) -> int:
         if edited is None:
             console.print("Renunțat, nimic salvat.")
             return 0
-        tpl.label_mask = finalize_label_mask(edited.astype(np.float32), tpl.wool_alpha, 0) if edited.any() else None
+        tpl.label_mask = finalize_label_mask(edited.astype(np.float32), tpl.wool_alpha, 0, tpl.image) if edited.any() else None
         tpl.has_label = tpl.label_mask is not None
         tpl.meta["label_edited"] = True
+        tpl.meta["label_verified"] = True
     tpl.meta["warnings"] = [w for w in tpl.meta.get("warnings", []) if "etichet" not in w.lower()]
     tpl.meta["needs_review"] = bool(tpl.meta["warnings"])
     save_template(tpl, template_dir(d, args.unghi), cfg)

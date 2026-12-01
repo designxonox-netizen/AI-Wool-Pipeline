@@ -1,16 +1,19 @@
 """Standardizarea pozei-mostră: balans de alb pe Gray Card 18% + culoarea țintă.
 
-Deocamdată zona cartonașului gri și zona firului se dau ca dreptunghiuri (x, y, w, h).
-Detecția automată a cartonașului vine după ce avem poze reale (vezi docs/GHID_FOTOGRAFIERE.md).
+`analyze_swatch` face tot automat: găsește cartonașul, corectează poza, izolează ghemul
+(cu segmentatorul BiRefNet) și extrage culoarea. Vezi docs/GHID_FOTOGRAFIERE.md.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
+import cv2
 import numpy as np
 
 from src.color import linear_to_srgb, oklab_to_srgb, srgb_to_cielab, srgb_to_linear, srgb_to_oklab, weighted_median
+from src.graycard import detect_gray_card
+from src.segment import Segmenter, keep_main_components
 
 Rect = tuple[int, int, int, int]
 
@@ -84,3 +87,61 @@ def extract_swatch_color(img: np.ndarray, region: Rect | np.ndarray) -> SwatchCo
     target = np.array([weighted_median(lab[:, c], w) for c in range(3)])
     srgb = np.clip(oklab_to_srgb(target), 0, 1)
     return SwatchColor(oklab=target, cielab=srgb_to_cielab(srgb), srgb=srgb)
+
+
+@dataclass
+class SwatchAnalysis:
+    color: SwatchColor
+    image: np.ndarray  # poza (micșorată) după balansul de alb
+    yarn_mask: np.ndarray  # bool: pixelii din care s-a măsurat culoarea
+    gains: np.ndarray | None
+    warnings: list[str] = field(default_factory=list)
+
+
+def analyze_swatch(img: np.ndarray, segmenter: Segmenter, max_side: int = 1536) -> SwatchAnalysis:
+    """Poză-mostră (ghem + Gray Card) -> culoarea țintă calibrată.
+
+    Orice avertisment înseamnă că rezultatul trebuie verificat de un om.
+    Ridică `ValueError` dacă ghemul nu poate fi găsit.
+    """
+    h, w = img.shape[:2]
+    scale = min(1.0, max_side / max(h, w))
+    if scale < 1.0:
+        img = cv2.resize(img, (int(round(w * scale)), int(round(h * scale))), interpolation=cv2.INTER_AREA)
+    warnings: list[str] = []
+
+    card = detect_gray_card(img)
+    gains = None
+    scene = img
+    card_zone = np.zeros(img.shape[:2], bool)
+    if card is None:
+        warnings.append("Nu găsesc cartonașul gri în mostră: culoarea NU e calibrată.")
+    else:
+        gains = gray_card_gains(img, card.mask)
+        if gains.max() > 2.5 or gains.min() < 0.4:
+            warnings.append(f"Corecție foarte mare (gains {np.round(gains, 2).tolist()}): verifică expunerea și lumina.")
+        if np.mean(np.any(img[card.mask] > 0.99, axis=-1)) > 0.02:
+            warnings.append("Cartonașul gri are zone arse.")
+        card_zone = card.full_mask
+        # Ascundem cartonașul înainte de segmentare, ca modelul să vadă doar ghemul.
+        border = np.concatenate([img[0], img[-1], img[:, 0], img[:, -1]])
+        scene = img.copy()
+        scene[card_zone] = np.median(border, axis=0)
+
+    yarn = (segmenter(scene) > 0.9) & ~card_zone
+    if yarn.any():
+        yarn = keep_main_components(yarn, 0.2)
+        eroded = cv2.erode(yarn.astype(np.uint8), np.ones((9, 9), np.uint8)).astype(bool)
+        if eroded.sum() > 0.5 * yarn.sum():
+            yarn = eroded
+    frac = float(yarn.mean())
+    if frac < 0.02:
+        raise ValueError("Nu găsesc ghemul în mostră (sau ocupă sub 2% din cadru).")
+    if frac < 0.08:
+        warnings.append(f"Ghemul e mic în cadru ({frac:.0%}): fă un close-up.")
+    if np.mean(np.any(img[yarn] > 0.995, axis=-1)) > 0.05:
+        warnings.append("Ghemul are zone arse (supraexpuse).")
+
+    calibrated = apply_gains(img, gains) if gains is not None else img
+    color = extract_swatch_color(calibrated, yarn.astype(np.float32))
+    return SwatchAnalysis(color=color, image=calibrated, yarn_mask=yarn, gains=gains, warnings=warnings)

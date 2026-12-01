@@ -77,6 +77,8 @@ class YarnProfileConfig(BaseModel):
     oklab_calibration_strength: float = Field(ge=0.0, le=1.0)
     max_delta_e: float = Field(gt=0.0)
     preferred_engine: Literal["local_oklab", "gemini_image", "fal_flux"] = "local_oklab"
+    # Textura fină a Master-ului readusă în spațiul perceptual (0 = fizica pură, 1 = ca pe Master).
+    detail_strength: float = Field(default=0.0, ge=0.0, le=1.5)
 
 
 class QCConfig(BaseModel):
@@ -125,6 +127,8 @@ class ArticleConfig(BaseModel):
     display_name: str
     default_yarn_type: YarnType = YarnType.uni
     angles: list[AngleSpec] = Field(default_factory=list)
+    # Excepții pe culoare, ex. {"117": multicolor} într-o gamă altfel uni.
+    color_types: dict[str, YarnType] = Field(default_factory=dict)
 
 
 class PipelineConfig(BaseModel):

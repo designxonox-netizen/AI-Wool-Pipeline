@@ -20,6 +20,9 @@ python -m src.demo          # demo pe un articol sintetic -> output/demo/
 python -m src.master init merino100 --nume "Lână Merino 100" --tip uni
 python -m src.master build merino100           # BiRefNet + detecție etichetă + mini-UI de corectare
 python -m src.master edit merino100 frontal    # corectare ulterioară (--masca lana pentru siluetă)
+
+# Producție zilnică: pozele-mostră în input/<articol>/<cod>_<nume>.jpg (ghem + Gray Card)
+python -m src.pipeline run merino100           # -> output/merino100/<cod>/ (sau output/De_Verificat/)
 ```
 
 Setup pe o mașină nouă: `uv venv --python 3.12 .venv` (sau `py -3.12 -m venv .venv`), apoi
