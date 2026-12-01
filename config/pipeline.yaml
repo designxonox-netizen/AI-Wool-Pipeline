@@ -1,0 +1,75 @@
+project:
+  name: pipeline-generative
+  runtime: local_windows_cloud_api
+
+paths:
+  masters_dir: masters
+  input_dir: input
+  output_dir: output
+  review_subdir: De_Verificat
+
+canvas:
+  size: 2048
+  background_rgb: [255, 255, 255]
+  export_formats: [webp, jpg]
+  webp_quality: 92
+  jpg_quality: 95
+
+label:
+  identical_per_article: true
+  allow_unlabeled_angles: true
+  feather_px: 1.5
+  ssim_min: 0.995
+
+packs:
+  sizes: [1, 2, 3, 5, 10]
+  style: marketplace_white_bg
+  mode: modular_deterministic
+
+yarn_profiles:
+  uni:
+    mask_mode: clean_edge
+    oklab_calibration_strength: 1.0
+    max_delta_e: 2.0
+    preferred_engine: fal_flux
+  multicolor:
+    mask_mode: clean_edge
+    oklab_calibration_strength: 0.0
+    max_delta_e: 4.5
+    preferred_engine: gemini_image
+  degrade:
+    mask_mode: clean_edge
+    oklab_calibration_strength: 0.0
+    max_delta_e: 4.5
+    preferred_engine: gemini_image
+  melanj:
+    mask_mode: clean_edge
+    oklab_calibration_strength: 0.25
+    max_delta_e: 4.5
+    preferred_engine: fal_flux
+  mohair:
+    mask_mode: soft_alpha
+    oklab_calibration_strength: 1.0
+    max_delta_e: 2.0
+    preferred_engine: fal_flux
+  chenille:
+    mask_mode: clean_edge
+    oklab_calibration_strength: 1.0
+    max_delta_e: 2.0
+    preferred_engine: fal_flux
+  lurex:
+    mask_mode: clean_edge
+    oklab_calibration_strength: 0.25
+    max_delta_e: 4.5
+    preferred_engine: fal_flux
+
+qc:
+  max_retries: 3
+  enable_ai_auditor: true
+
+models:
+  fal_recolor: fal-ai/flux-pro/kontext
+  fal_birefnet: fal-ai/birefnet/v2
+  fal_sam2: fal-ai/sam2/image
+  gemini_qc: gemini-2.5-flash
+  gemini_image: gemini-2.5-flash-image-preview

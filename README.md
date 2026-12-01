@@ -1,0 +1,15 @@
+# Pipeline Generative
+
+Pipeline comercial automatizat pentru generarea de imagini e-commerce pentru fire și lână (`1 buc`, `2 buc`, `3 buc`, `5 buc`, `10 buc`) din mai multe unghiuri, cu consistență strictă la nivel de pixel pentru zoom, încadrare, dimensiune și etichete.
+
+## Structura Proiectului
+
+- `masters/` — Șabloanele Master per articol de lână (`Layer_Fundal_Umbra`, `Mask_Lana`, `Mask_Eticheta` și hărțile de umbre pre-randate pentru pachetele multiple).
+- `input/` — Folder monitorizat (*watch folder*) pentru pozele de intrare cu noile culori/texturi făcute cu telefonul sau camera (de ex. `input/<articol>/<cod_culoare>.jpg`).
+- `output/` — Imaginile finale comerciale (`WebP`/`JPEG`), calibrate colorimetric și validate automat prin Controlul Calității (QC).
+- `src/` — Modulele Python de automatizare (balans de alb cu Gray Card & extragere swatch, client AI de recolorare/transfer de textură, compozitor *Pixel-Lock* pentru etichetă, calibrare colorimetrică `CIELAB`/`OKLab`, asamblare modulară pentru pachete și motorul automat de QC).
+
+## Documentație și Context
+
+- Vezi [`ARCHITECTURE.md`](ARCHITECTURE.md) pentru arhitectura completă în 6 pași („Master-Lock + Auto-Swatch”), comparația de costuri și fluxul zilnic de lucru.
+- Vezi [`AGENTS.md`](AGENTS.md) pentru instrucțiunile de continuitate și cele 4 decizii de configurare înainte de implementarea modulelor din `src/`.
