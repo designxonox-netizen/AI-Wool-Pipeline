@@ -89,11 +89,13 @@ class QCConfig(BaseModel):
 class ModelsConfig(BaseModel):
     """Identificatorii modelelor cloud utilizate de pipeline."""
 
-    fal_recolor: str
-    fal_birefnet: str
-    fal_sam2: str
     gemini_qc: str
     gemini_image: str
+    gemini_image_fast: str | None = None
+    # fal.ai este opțional (dezactivat prin decizia din 2026-12-01).
+    fal_recolor: str | None = None
+    fal_birefnet: str | None = None
+    fal_sam2: str | None = None
 
 
 class AngleSpec(BaseModel):
@@ -143,6 +145,6 @@ def get_api_keys() -> dict[str, bool]:
     """Verifică dacă cheile API necesare sunt configurate în mediu fără a expune valorile."""
     load_dotenv(PROJECT_ROOT / ".env")
     return {
-        "FAL_KEY": bool(os.getenv("FAL_KEY", "").strip()),
         "GEMINI_API_KEY": bool(os.getenv("GEMINI_API_KEY", "").strip()),
+        "FAL_KEY (opțional)": bool(os.getenv("FAL_KEY", "").strip()),
     }

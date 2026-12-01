@@ -68,8 +68,10 @@ qc:
   enable_ai_auditor: true
 
 models:
-  fal_recolor: fal-ai/flux-pro/kontext
-  fal_birefnet: fal-ai/birefnet/v2
-  fal_sam2: fal-ai/sam2/image
-  gemini_qc: gemini-2.5-flash
-  gemini_image: gemini-2.5-flash-image-preview
+  gemini_qc: gemini-3.5-flash
+  gemini_image: gemini-3-pro-image
+  gemini_image_fast: gemini-3.1-flash-image
+  # fal.ai nu se folosește (decizie 2026-12-01); se reactivează doar dacă pilotul o cere.
+  fal_recolor: null
+  fal_birefnet: null
+  fal_sam2: null
