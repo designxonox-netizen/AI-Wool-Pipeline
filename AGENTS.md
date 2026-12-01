@@ -90,3 +90,12 @@ Acesta este proiectul **Pipeline Generative**, dedicat construirii unui sistem c
   - Culorile închise pierdeau textura → `recolor.restore_detail` + `detail_strength: 1.0` la uni/chenille (validat vizual vs ghem real). Rămâne: puf/variație de nuanță la nivel de fibră.
   - De făcut: albirea + neutralizarea fundalului Master (reflexia culorii vechi în umbra de pe podea), pachet 10 = 5+3+2, alegerea A/B pentru pachete.
 
+### Decizie de arhitectură (2026-12-01, seara) — „Master perfect o dată, culori automat”
+**Scopul de bază:** generarea automată a TUTUROR culorilor pentru TOATE articolele, consistent.
+1. **Setul de ieșire per culoare:** `1buc-frontal` (cu etichetă, ca Soft Kid-Silk din `exemple/brute/`), `1buc-sus` (ghem rotund FĂRĂ etichetă, de sus, ca `exemple/referinte/1buc/luca-s-alpakita-38-ball.jpg`), `macro` (textura firului), `2buc` (un ghem peste altul), `3buc` (piramidă 2+1), `5buc` (3+2), `10buc` (5+3+2, 3:2 ca `exemple/tinta/`). Toate pachetele: același unghi, toate ghemele cu etichetă.
+2. **O dată per articol (manual, aprobat de utilizator):** setul de poze perfecte = Master-ul articolului. Firul real e „botit”, deci Master-ul poate fi **generat cu Gemini** (poze reale ale firului ca exemple de textură, nu prin prompt), în culoare deschisă neutră; se generează variante, utilizatorul alege, apoi Master-ul se **îngheață ca fișiere** (textura nu se mai schimbă).
+3. **Per culoare (automat):** `uni`/`chenille` (probabil și `mohair`) → recolorare locală OKLab a Master-ului (identic la pixel, $0, merge la birou). `multicolor`/`degrade`/`melanj`/`lurex` → Gemini cu Master + poze reale ale ghemului din 3–5 unghiuri ca referință → aliniere → doar `Mask_Lana`; QC paletă cu reîncercări, altfel `De_Verificat/`.
+4. **Eticheta 100% reală:** NU se generează. Master-ul generat are banderolă goală; eticheta plată reală (fișier de tipar sau scanare) se deformează pe curbura banderolei, cu umbrirea din Master; textul rămâne pixeli originali.
+5. **De construit:** aplicarea etichetei plate pe banderolă (multi-instanță în pachete), clientul Gemini cu referințe, ecran de aprobare a variantelor, ieșirea `macro`, pachete fallback 2 suprapuse / 10 = 5+3+2.
+6. **Întrebări deschise:** sursa etichetelor (PDF de tipar?), articolul-pilot (Soft Kid-Silk sau Premium Merino), formele de ghem în cele 11 linii, preplata Gemini pentru pilot.
+
