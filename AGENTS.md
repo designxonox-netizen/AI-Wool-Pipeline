@@ -32,7 +32,12 @@ Acesta este proiectul **Pipeline Generative**, dedicat construirii unui sistem c
 7. **Billing:** cheia Gemini e pe **Free tier** la 2026-12-01. Utilizatorul face preplata (min. $5, Auto-reload OPRIT) abia la pilot. **Nu face apeluri plătite către modelele de imagine fără confirmarea lui.**
 8. **Modele:** `gemini-2.5-flash` nu mai e disponibil. `config/pipeline.yaml` e actualizat: `gemini-3.5-flash` pentru QC, `gemini-3-pro-image` / `gemini-3.1-flash-image` pentru imagine; câmpurile `fal_*` sunt `null`.
 9. **Poze:** utilizatorul NU are încă poze Master sau mostre. Le face după un ghid de fotografiere (trepied, Gray Card 18%, 3 unghiuri, dintre care unul fără etichetă), după ce codul e gata.
-10. **Repo:** https://github.com/designxonox-netizen/AI-Wool-Pipeline (ramura `main`). Utilizatorul lucrează de pe mai multe calculatoare. `.env` NU e în repo și trebuie recreat din `.env.example` pe fiecare mașină.
+10. **Hardware și locul de lucru (actualizat 2026-12-01):** acasă utilizatorul are **RTX 4070**, la birou **GTX 1060**. Dezvoltarea și pilotul se fac **doar acasă** până când pipeline-ul merge perfect. Producția zilnică rulează apoi **la birou**. De aceea:
+    - tot ce intră în pipeline trebuie să meargă pe **GTX 1060 / CPU**; RTX 4070 doar grăbește dezvoltarea, nu e o cerință;
+    - BiRefNet rulează prin ONNX Runtime cu **DirectML** (`onnxruntime-directml`, pe orice placă video DX12) și trece automat pe CPU; tot fără torch/CUDA;
+    - nu se adaugă modele generative locale (FLUX/ComfyUI): n-ar rula la birou. Firele grele rămân pe Gemini;
+    - înainte de trecerea la birou se rulează din nou `python -m src.check_setup`, testele și un lot de probă pe PC-ul de birou.
+11. **Repo:** https://github.com/designxonox-netizen/AI-Wool-Pipeline (ramura `main`). Utilizatorul lucrează de pe mai multe calculatoare. `.env` NU e în repo și trebuie recreat din `.env.example` pe fiecare mașină.
 
 ### Progres implementare
 - **Pasul 1 (Finalizat):** Mediu virtual `.venv`, dependențe (`requirements.txt`), configurație (`config/pipeline.yaml`, `src/config.py`) și script de diagnostic (`python -m src.check_setup`). Cheile API există în `.env` pe PC-ul de birou; cheia Gemini a fost testată și funcționează.
